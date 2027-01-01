@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ShopShot: listing-ready product photos</title>
+<style>
+:root{--bg:#eef1f8;--ink:#14213d;--blue:#3448c5;--card:#fff;color-scheme:light dark}
+@media (prefers-color-scheme:dark){:root{--bg:#121829;--ink:#e8ecfa;--blue:#8d9bff;--card:#1d253b}}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
+main{max-width:960px;margin:auto;padding:32px 20px}
+h1{font-size:2.4rem;line-height:1.1;margin:0 0 8px}
+.box{border:2px dashed var(--blue);padding:24px;margin:24px 0;display:grid;gap:14px;justify-items:start}
+input{font:inherit;max-width:100%}
+#out{display:flex;flex-wrap:wrap;gap:20px;align-items:flex-end}
+figure{margin:0;background:var(--card);padding:10px;width:260px;max-width:100%}
+img{width:100%;display:block}
+a{color:var(--blue)}
+</style>
+</head>
+<body>
+<main>
+<h1>Listing-ready product photos</h1>
+<p>Upload one product photo. Get it on a white background in four sizes, with nothing cut off.</p>
+<div class="box">
+  <label>Passcode <input type="password" id="pass"></label>
+  <label>Product photo (up to 10 MB) <input type="file" id="file" accept="image/jpeg,image/png,image/webp"></label>
+</div>
+<p id="status" role="status"></p>
+<div id="out"></div>
+</main>
+<script>
+const sizes = [["Square listing",1080,1080],["Portrait post",1080,1350],
+               ["Wide listing",1600,1200],["Thumbnail",400,400]];
+const $ = (id) => document.getElementById(id);
+
+$("file").onchange = async (e) => {
+  const file = e.target.files[0];
+  if (!file) return;
+  $("out").innerHTML = "";
+  $("status").textContent = "Uploading…";
+  try {
+    const signRes = await fetch("/api/sign", { method: "POST", headers: { "x-passcode": $("pass").value } });
+    const s = await signRes.json();
+    if (!signRes.ok) throw new Error(s.error);
+    const body = new FormData();
+    body.append("file", file);
+    for (const [k, v] of Object.entries(s.fields)) body.append(k, v);
+    const res = await fetch(`https://api.cloudinary.com/v1_1/${s.cloud}/image/upload`, { method: "POST", body });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error.message);
+
+    for (const [name, w, h] of sizes) {
+      const t = `c_pad,b_white,w_${w},h_${h}/f_auto,q_auto`;
+      const url = data.secure_url.replace("/upload/", `/upload/${t}/`);
+      const download = url.replace("/upload/", "/upload/fl_attachment/");
+      $("out").insertAdjacentHTML("beforeend",
+        `<figure><img src="${url}" alt="${name} version">
+         <figcaption>${name}, ${w}×${h}<br><a href="${download}">Download</a></figcaption></figure>`);
+    }
+    $("status").textContent = "Your four photos are ready.";
+  } catch (err) {
+    $("status").textContent = "Upload failed: " + err.message;
+  }
+  e.target.value = "";
+};
+</script>
+</body>
+</html>
